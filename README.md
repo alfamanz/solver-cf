@@ -249,6 +249,7 @@ memakai Dockerfile yang sama).
 | `WORKER_INIT_SKIP` | — | daftar blok yang dilewati saat `WORKER_INIT=1`: `webdriver,plugins,languages,hardware,webgl,permissions,chrome,notification` |
 | `WORKER_CSP` | 0 | 1 = `bypassCSP` (browser mengabaikan CSP halaman — sendiri jadi tanda) |
 | `WORKER_ARGS_MIN` | 0 | 1 = argumen Chromium minimal (alat bisect) |
+| `WORKER_IDLE_CLOSE_MS` | 180000 (60000 di image) | Chromium ditutup setelah idle sekian ms; 0 RAM selama idle, bayar cold start ~1–3s |
 | `UA_PLATFORM` | `X11; Linux x86_64` | harus konsisten dengan OS nyata |
 | `CHROME_PATH` | autodetect | binary chromium |
 | `SOLVER_ALLOW_PRIVATE` | 0 | izinkan target loopback/privat (SSRF guard) |

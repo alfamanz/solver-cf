@@ -171,6 +171,14 @@ function touch_idle() {
       try { await browser.close(); } catch (e) {}
       browser = null;
     }
+    // The persistent context is a second browser process with its own lifetime;
+    // closing only `browser` leaves ~700MB resident forever. On a metered host
+    // (Railway bills RAM per minute) that is the difference between paying for
+    // an idle Chromium 24/7 and paying only while a solve is running.
+    if (persistent) {
+      try { await persistent.close(); } catch (e) {}
+      persistent = null;
+    }
   }, IDLE_CLOSE_MS);
   if (idle_timer.unref) idle_timer.unref();
 }

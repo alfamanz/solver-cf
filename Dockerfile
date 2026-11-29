@@ -49,6 +49,7 @@ ENV CHROME_PATH=/usr/bin/chromium \
     HOST=0.0.0.0 \
     PORT=8080 \
     WORKER_HEADLESS=1 \
+    WORKER_IDLE_CLOSE_MS=60000 \
     SOLVER_ALLOW_UNAUTHENTICATED=1
 
 RUN chmod +x scripts/boot.sh
