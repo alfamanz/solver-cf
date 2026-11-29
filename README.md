@@ -184,6 +184,48 @@ node diag_turnstile.js https://target/ 0x4AAAAAAA…
 export UPSTREAM_URL=http://<vps>:8123 UPSTREAM_TOKEN=<token>
 ```
 
+## Deploy ke Railway
+
+Repo sudah berisi `Dockerfile`, `railway.json`, dan `scripts/boot.sh` — Railway
+mendeteksi Dockerfile sendiri, jadi nggak ada build setting yang perlu diisi.
+
+```bash
+# 1. buat token yang akan dipakai client
+python3 -c "import secrets;print('cfsk_'+secrets.token_urlsafe(32))"
+```
+
+1. Railway → **New Project** → **Deploy from GitHub repo** → pilih `solver-cf`
+2. Tab **Variables**, isi:
+
+| Variable | Nilai | Kenapa |
+|---|---|---|
+| `SOLVER_TOKEN` | output perintah di atas | **wajib** — tanpa ini API terbuka tanpa auth |
+| `MAX_CONCURRENCY` | `1` | Chromium 1 halaman = ~700MB; 2 butuh plan lebih besar |
+| `SOLVER_ALLOW_PRIVATE` | `0` | biarkan mati, kalau tidak ini jadi proxy SSRF |
+| `CAPSOLVER_KEY` / `TWOCAPTCHA_KEY` | opsional | fallback token Turnstile |
+
+3. **Settings → Networking → Generate Domain**
+4. Healthcheck sudah diarahkan ke `/livez` (tanpa auth; `/health` tetap butuh bearer)
+
+Verifikasi:
+
+```bash
+HOST=https://solver-cf-production.up.railway.app
+TOKEN=cfsk_...
+
+curl -s $HOST/livez
+curl -s -X POST $HOST/solve \
+  -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"type":"turnstile","url":"https://podcastmp3.com/","sitekey":"0x4AAAAAAAJLi3nCheV7anQr","timeout_s":70}'
+```
+
+Tanpa clone, cukup: `railway init && railway up` dari folder ini (CLI tetap
+memakai Dockerfile yang sama).
+
+> **IP Railway itu datacenter.** Turnstile tetap terbit token di sana (yang
+> dinilai browser, bukan IP), tapi `cf_clearance` tidak — untuk clearance lewat
+> `/cookie/replay` lo masih butuh proxy residensial.
+
 ## Konfigurasi
 
 `.env.example` → copy ke `.env`. Yang penting:
