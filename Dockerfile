@@ -48,7 +48,8 @@ ENV CHROME_PATH=/usr/bin/chromium \
     PLAYWRIGHT_CORE_PATH=/app/node_modules/playwright-core \
     HOST=0.0.0.0 \
     PORT=8080 \
-    WORKER_HEADLESS=1
+    WORKER_HEADLESS=1 \
+    SOLVER_ALLOW_UNAUTHENTICATED=1
 
 RUN chmod +x scripts/boot.sh
 

@@ -4,7 +4,7 @@
 # it the API falls back to "no auth" and every route becomes public.
 set -eu
 
-if [ -z "${SOLVER_TOKEN:-}" ]; then
+if [ -z "${SOLVER_TOKEN:-}" ] && [ "${SOLVER_ALLOW_UNAUTHENTICATED:-0}" != "1" ]; then
   SOLVER_TOKEN="cfsk_$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
   export SOLVER_TOKEN
   printf '[boot] SOLVER_TOKEN unset — generated for this boot only: %s\n' "$SOLVER_TOKEN" >&2

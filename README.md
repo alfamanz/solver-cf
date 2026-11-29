@@ -189,38 +189,45 @@ export UPSTREAM_URL=http://<vps>:8123 UPSTREAM_TOKEN=<token>
 Repo sudah berisi `Dockerfile`, `railway.json`, dan `scripts/boot.sh` — Railway
 mendeteksi Dockerfile sendiri, jadi nggak ada build setting yang perlu diisi.
 
-```bash
-# 1. buat token yang akan dipakai client
-python3 -c "import secrets;print('cfsk_'+secrets.token_urlsafe(32))"
-```
-
 1. Railway → **New Project** → **Deploy from GitHub repo** → pilih `solver-cf`
-2. Tab **Variables**, isi:
+2. Tab **Variables**:
 
-| Variable | Nilai | Kenapa |
+| Variable | Default image | Kenapa |
 |---|---|---|
-| `SOLVER_TOKEN` | output perintah di atas | **wajib** — tanpa ini API terbuka tanpa auth |
-| `MAX_CONCURRENCY` | `1` | Chromium 1 halaman = ~700MB; 2 butuh plan lebih besar |
+| `SOLVER_ALLOW_UNAUTHENTICATED` | `1` | API terbuka — siapa pun yang tahu URL bisa pakai |
+| `SOLVER_TOKEN` | — | kalau diisi **dan** `ALLOW_UNAUTHENTICATED=0`, bearer kembali wajib |
+| `MAX_CONCURRENCY` | `2` | Chromium 1 halaman ≈ 700MB; turunkan ke `1` di plan kecil |
 | `SOLVER_ALLOW_PRIVATE` | `0` | biarkan mati, kalau tidak ini jadi proxy SSRF |
-| `CAPSOLVER_KEY` / `TWOCAPTCHA_KEY` | opsional | fallback token Turnstile |
+| `CAPSOLVER_KEY` / `TWOCAPTCHA_KEY` | — | fallback token Turnstile |
 
 3. **Settings → Networking → Generate Domain**
-4. Healthcheck sudah diarahkan ke `/livez` (tanpa auth; `/health` tetap butuh bearer)
+4. Healthcheck sudah diarahkan ke `/livez`
+
+### Mode token (opsional)
+
+Image ini default **tanpa auth**. Buat mengunci lagi tanpa ubah kode:
+
+```
+SOLVER_ALLOW_UNAUTHENTICATED=0
+SOLVER_TOKEN=cfsk_<python3 -c "import secrets;print(secrets.token_urlsafe(32))">
+```
 
 Verifikasi:
 
 ```bash
 HOST=https://solver-cf-production.up.railway.app
-TOKEN=cfsk_...
 
 curl -s $HOST/livez
-curl -s -X POST $HOST/solve \
-  -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+curl -s -X POST $HOST/solve -H 'content-type: application/json' \
   -d '{"type":"turnstile","url":"https://podcastmp3.com/","sitekey":"0x4AAAAAAAJLi3nCheV7anQr","timeout_s":70}'
 ```
 
 Tanpa clone, cukup: `railway init && railway up` dari folder ini (CLI tetap
 memakai Dockerfile yang sama).
+
+> **Endpoint terbuka = tagihan lo.** Tanpa auth, siapa pun yang menemukan URL
+> bisa menghabiskan CPU-hours dan bandwidth Railway lo. Kalau mulai jalan di
+> kuota, set `SOLVER_TOKEN` dan matikan `SOLVER_ALLOW_UNAUTHENTICATED`.
 
 > **IP Railway itu datacenter.** Turnstile tetap terbit token di sana (yang
 > dinilai browser, bukan IP), tapi `cf_clearance` tidak — untuk clearance lewat
