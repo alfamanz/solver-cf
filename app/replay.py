@@ -135,8 +135,13 @@ async def proxy_check(proxy: str | None, timeout_s: int) -> dict:
 
 # Turnstile sitekeys are 0x4 + a run of A + a random tail. The A-run is what
 # separates a real key from minified hex constants such as 0x40000000, which
-# would otherwise match any generic 0x4 prefix.
-SITEKEY_RE = re.compile(r"0x4A{4,}[A-Za-z0-9_-]{6,}")
+# would otherwise match any generic 0x4 prefix. Two A's is the floor: keys with
+# a short A-run exist, and a longer prefix only costs a false negative.
+SITEKEY_RE = re.compile(r"0x4A{2,}[A-Za-z0-9_-]{14,}")
+# The attribute is the strongest signal on a page — markup, inline script, or a
+# JS string, and sites quote it three different ways.
+DATA_ATTR_RE = re.compile(
+    r"""data-sitekey\s*=\s*(?:"|'|&quot;|&#39;)?(0x4[A-Za-z0-9_-]{14,})""", re.I)
 # Test keys look nothing like real ones; they only appear on demo pages.
 TESTKEY_RE = re.compile(r"1x0{10,}[A-Za-z0-9]{2}")
 MAX_BUNDLES = 8
@@ -179,6 +184,44 @@ async def _fetch_bundles(scripts: list[str], base_url: str, cookie_header: str,
     return report
 
 
+DOC_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+          "Chrome/137.0.0.0 Safari/537.36")
+
+
+async def _fetch_document(url: str, cookie_header: str, timeout_s: int, add) -> dict:
+    """Raw HTTP copy of the document, grepped for data-sitekey.
+
+    The served markup routinely carries a data-sitekey that the hydrated DOM no
+    longer has: frameworks re-render the node, and the widget replaces its own
+    placeholder. Scanning only page.content() therefore loses keys that are
+    plainly visible in view-source.
+    """
+    import httpx
+
+    headers = {
+        "user-agent": DOC_UA,
+        "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "accept-language": "en-US,en;q=0.9",
+    }
+    if cookie_header:
+        headers["cookie"] = cookie_header
+    try:
+        async with httpx.AsyncClient(timeout=min(timeout_s, 25), follow_redirects=True) as client:
+            resp = await client.get(url, headers=headers)
+            text = resp.text[:2_000_000]
+    except Exception as exc:
+        return {"phase": "raw", "ok": False, "error": type(exc).__name__}
+
+    hits = sorted(set(DATA_ATTR_RE.findall(text)))
+    for key in hits:
+        add(key, "data-sitekey")
+    loose = sorted(set(SITEKEY_RE.findall(text)))
+    for key in loose:
+        add(key, "raw-html")
+    return {"phase": "raw", "ok": resp.status_code < 400, "status": resp.status_code,
+            "bytes": len(text), "hits": hits, "loose_hits": loose[:8]}
+
+
 async def discover_sitekey(url: str, timeout_s: int = 30, submit: bool | None = None,
                            trigger: str | None = None, sample: str | None = None) -> dict:
     """Extract the page, then find the sitekey — every key starts with 0x4.
@@ -205,21 +248,24 @@ async def discover_sitekey(url: str, timeout_s: int = 30, submit: bool | None = 
             m = re.search(r"/(0x4A{4,}[A-Za-z0-9_-]{6,})/", frame_url)
             if m:
                 add(m.group(1), "widget-frame")
-        _scan_text(html, "html", add)
-        for m in re.finditer(r'data-sitekey\s*=\s*"([^"]+)"', html):
+        for m in DATA_ATTR_RE.finditer(html):
             add(m.group(1), "data-sitekey")
         for m in re.finditer(r'sitekey\s*["\']?\s*[:=]\s*["\']([0-9A-Za-z_-]{10,})["\']', html):
             add(m.group(1), "html-sitekey-attr")
         for m in re.finditer(r'challenges\.cloudflare\.com/turnstile[^"\'<>]*?sitekey=([0-9A-Za-z_-]+)', html):
             add(m.group(1), "iframe-src")
+        _scan_text(html, "html", add)
 
     payload = {"url": url, "timeout_ms": timeout_s * 1000, "settle_ms": 1200,
                "widget_wait_ms": 12000}
     data = await worker.call("navigate", payload, timeout_s)
     harvest(data, "static")
+    documents = [await _fetch_document(data.get("final_url") or url,
+                                       data.get("cookie_header") or "", timeout_s, add)]
 
     bundles: list[dict] = []
-    if not found:
+    real = [c for c in found if not TESTKEY_RE.match(c["sitekey"])]
+    if not real:
         bundles = await _fetch_bundles(
             data.get("scripts") or [], data.get("final_url") or url,
             data.get("cookie_header") or "", timeout_s, add)
@@ -258,6 +304,7 @@ async def discover_sitekey(url: str, timeout_s: int = 30, submit: bool | None = 
         "candidates": found,
         "scripts": (data.get("scripts") or [])[:MAX_BUNDLES],
         "bundles": bundles,
+        "documents": documents,
         "submitted": submitted,
         "render_sites": data.get("render_sites") or [],
         "frames_seen": data.get("frames_seen") or [],
