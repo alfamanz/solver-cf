@@ -1,0 +1,9 @@
+{
+  "name": "solver-cf-worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "playwright-core only; the browser itself is the distro's chromium",
+  "dependencies": {
+    "playwright-core": "^1.49.0"
+  }
+}

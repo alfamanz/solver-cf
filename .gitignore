@@ -1,0 +1,15 @@
+# solver-cf · .gitignore
+# secrets and local state — never pushed
+.env
+.env.bak
+.solver_token
+*.log
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+.solver-cf/
+profile/
+
+# token backups
+.solver_token*

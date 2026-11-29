@@ -1,0 +1,14 @@
+# solver-cf · .dockerignore
+.git
+.env
+.env.*
+.solver_token
+.venv
+__pycache__
+*.pyc
+node_modules
+.solver-cf
+profile
+*.log
+*.md
+!README.md
